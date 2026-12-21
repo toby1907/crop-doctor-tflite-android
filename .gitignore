@@ -1,0 +1,16 @@
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+# Keep large .tflite models and benchmark image packs out of git by default unless explicitly tracked
+app/src/main/assets/models/*.tflite
+app/src/main/assets/benchmark_images/*.png
+app/src/main/assets/golden_test_pack/*.png
