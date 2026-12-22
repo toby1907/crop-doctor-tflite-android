@@ -329,6 +329,14 @@ private fun BenchmarkTab(
             ChecklistRow("Airplane Mode ON", checklist.airplaneModeOn)
             ChecklistRow("Battery >= 80% (${checklist.batteryPercent}%)", checklist.meetsBatteryTarget)
             ChecklistRow("Unplugged from Charger", !checklist.isCharging)
+            if (checklist.isCharging) {
+                Text(
+                    "WARNING: USB charger detected! Unplug cable (and turn Wi-Fi OFF) before running so BatteryManager measures real discharge current (mA) instead of 0 mA.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             Text(
                 String.format(
                     Locale.US,
@@ -352,13 +360,15 @@ private fun BenchmarkTab(
                 try {
                     val summary = runner.runTable43Benchmark(
                         modelFileName = selectedModel,
-                        warmupRuns = 10
+                        warmupRuns = 10,
+                        powerWindowSeconds = 15
                     ) { curr, total, msg ->
                         progressFraction = if (total > 0) curr.toFloat() / total.toFloat() else 0f
                         progressText = msg
                     }
                     lastSummary = summary
-                    progressText = "Completed & saved telemetry CSV/JSON."
+                    checklist = telemetry.readEnvironmentChecklist()
+                    progressText = "Completed & saved telemetry CSV + Summary JSON."
                 } catch (e: Exception) {
                     errorMsg = e.message ?: "Benchmark failed"
                 } finally {
@@ -369,7 +379,7 @@ private fun BenchmarkTab(
         enabled = selectedModel.isNotBlank() && !isRunning,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Text(if (isRunning) "Profiling 100 Unseen Images..." else "Run 100-Image Table 4.3 Benchmark")
+        Text(if (isRunning) "Profiling Latency + 15s Power..." else "Run 100-Image + 15s Power Benchmark")
     }
 
     if (isRunning || progressFraction > 0f) {
@@ -382,7 +392,7 @@ private fun BenchmarkTab(
     lastSummary?.let { s ->
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Table 4.3 Summary — ${s.modelFileName}", fontWeight = FontWeight.Bold)
+                Text("Table 4.5 Summary — ${s.modelFileName}", fontWeight = FontWeight.Bold)
                 Text(String.format(Locale.US, "Model Size: %.2f MB", s.modelSizeMb))
                 Text(String.format(Locale.US, "100-Image Accuracy: %.2f%%", s.accuracyPercent))
                 Text(
@@ -407,7 +417,16 @@ private fun BenchmarkTab(
                 Text(
                     String.format(
                         Locale.US,
-                        "PSS RAM: Peak %.2f MB (Idle %.2f MB, Δ +%.2f MB)",
+                        "Native TFLite PSS: Peak %.2f MB (Idle %.2f MB, Δ +%.2f MB)",
+                        s.peakNativePssMb,
+                        s.idleNativePssMb,
+                        s.nativeRamDeltaMb
+                    )
+                )
+                Text(
+                    String.format(
+                        Locale.US,
+                        "Total App PSS: Peak %.2f MB (Idle %.2f MB, Δ +%.2f MB)",
                         s.peakPssRamMb,
                         s.idlePssRamMb,
                         s.ramDeltaOverIdleMb
@@ -416,7 +435,9 @@ private fun BenchmarkTab(
                 Text(
                     String.format(
                         Locale.US,
-                        "Battery Current: Mean %.2f mA (Peak %.2f mA, Idle %.2f mA)",
+                        "Battery Current (%ds sustained, %d runs): Mean %.2f mA (Peak %.2f mA, Idle %.2f mA)",
+                        s.sustainedPowerWindowSec,
+                        s.sustainedInferenceCount,
                         s.meanBatteryCurrentMa,
                         s.peakBatteryCurrentMa,
                         s.idleCurrentMa
@@ -451,7 +472,7 @@ private fun ParityTab(
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     Text(
-        "Test T12 verifies that Android Kotlin ByteBuffer preprocessing & TFLite 2.16.1 produce identical predictions to Python TFLite (10/10 Top-1 match & max softmax diff < 0.001).",
+        "Test T12 verifies Android Kotlin vs Python TFLite parity on 10 locked images (FP32/FP16: 10/10 Top-1 & max diff < 0.001; INT8: 10/10 Top-1 agreement accounting for cross-ISA ARM64 vs x86_64 integer rounding).",
         style = MaterialTheme.typography.bodySmall
     )
 
